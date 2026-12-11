@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Watching List — Auto Radar</title>
+  <title>Watching list — Auto Radar</title>
   <style>
     :root {
       --bg-main: #191919;
@@ -15,7 +15,6 @@
       --text-primary: #ebebeb;
       --text-secondary: #9b9b9b;
       --text-muted: #6e6e6e;
-      --accent-rose: #7b3f57;
       --accent-rose-bg: rgba(168, 85, 118, 0.25);
       --accent-rose-text: #e091b0;
       --gold: #e3b341;
@@ -44,7 +43,6 @@
       margin: 0 auto;
     }
 
-    /* Header matching Notion Watching list */
     .header-box {
       display: flex;
       align-items: center;
@@ -78,7 +76,6 @@
       background: #323232;
     }
 
-    /* API Setup Banner (collapsible) */
     .api-panel {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
@@ -124,7 +121,6 @@
       border-color: var(--blue);
     }
 
-    /* Navigation Tabs */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -154,7 +150,6 @@
       color: var(--text-primary);
     }
 
-    /* Filter Bar */
     .controls {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
@@ -172,7 +167,7 @@
       flex-wrap: wrap;
     }
 
-    select, .search-box {
+    select {
       flex: 1;
       min-width: 110px;
       background: var(--bg-input);
@@ -203,7 +198,6 @@
       opacity: 0.9;
     }
 
-    /* Cards List (Vertical Notion Gallery style) */
     .cards-list {
       display: flex;
       flex-direction: column;
@@ -256,7 +250,7 @@
       position: absolute;
       top: 9px;
       right: 9px;
-      background: rgba(123, 63, 87, 0.9);
+      background: rgba(123, 63, 87, 0.92);
       color: #f7d6e3;
       font-size: 10.5px;
       font-weight: 700;
@@ -268,19 +262,12 @@
       padding: 12px 13px 13px;
     }
 
-    .card-title-row {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-
     .movie-title {
       font-size: 15px;
       font-weight: 700;
       color: var(--text-primary);
       line-height: 1.35;
+      margin-bottom: 6px;
     }
 
     .stars-row {
@@ -361,7 +348,7 @@
 
     .empty-state {
       text-align: center;
-      padding: 28px 14px;
+      padding: 26px 14px;
       background: var(--bg-card);
       border: 1px dashed var(--border-color);
       border-radius: 12px;
@@ -385,12 +372,11 @@
       <button class="icon-btn" id="toggleApiBtn" type="button" title="إعداد مفتاح TMDB">⚙️ API</button>
     </div>
 
-    <!-- TMDB API Key Configuration -->
-    <div class="api-panel" id="apiPanel">
+    <div class="api-panel hidden" id="apiPanel">
       <p>
-        لجلب <strong>أحدث الأفلام تلقائياً</strong> بالبوسترات والتقييمات، الصق مفتاح <strong>TMDB API Key</strong> المجاني من
+        أدخل مفتاح <strong>TMDB API Key</strong> المجاني من
         <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">themoviedb.org</a>
-        (يعمل حالياً بوضع الاقتراحات المدمجة حتى تضيف المفتاح):
+        لتفعيل التحديث المباشر لأحدث الأفلام والمسلسلات:
       </p>
       <div class="api-row">
         <input type="text" class="api-input" id="tmdbKeyInput" placeholder="Paste TMDB API Key (v3 auth)..." />
@@ -398,16 +384,14 @@
       </div>
     </div>
 
-    <!-- Tabs -->
     <div class="tabs">
       <button class="tab-btn active" data-tab="latest" type="button">🔥 الأحدث</button>
       <button class="tab-btn" data-tab="discover" type="button">🎲 اقترح لي</button>
       <button class="tab-btn" data-tab="saved" type="button">📌 قائمتي (<span id="savedCount">0</span>)</button>
     </div>
 
-    <!-- Filters / Preference Controls -->
-    <div class="controls" id="controlsBox">
-      <div class="control-row">
+    <div class="controls">
+      <div class="control-row" id="typeGenreRow">
         <select id="mediaTypeSelect">
           <option value="movie">🎬 أفلام (Movies)</option>
           <option value="tv">📺 مسلسلات (Series)</option>
@@ -453,12 +437,14 @@
       </button>
     </div>
 
-    <!-- Cards Container -->
     <div class="cards-list" id="cardsList"></div>
     <div class="status-note" id="statusNote"></div>
   </div>
 
   <script>
+    // Optional: You can paste your TMDB v3 API key between the quotes below if you want it built into the file
+    const BUILTIN_TMDB_API_KEY = "";
+
     const STORAGE_KEY_API = "notion_watch_tmdb_key_v1";
     const STORAGE_KEY_LIST = "notion_watch_saved_list_v1";
 
@@ -476,7 +462,26 @@
       10749: "Romance"
     };
 
-    // Built-in fallback catalog so the widget works immediately before adding TMDB API Key
+    // Offline / clean fallback items with safe SVG posters (never breaks or leaves blank cards)
+    function makePosterDataUri(title, tag) {
+      const safeTitle = String(title || "Movie").replace(/[<>&"]/g, "");
+      const safeTag = String(tag || "Cinema").replace(/[<>&"]/g, "");
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="320" viewBox="0 0 600 320">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#2b1a24"/>
+            <stop offset="100%" stop-color="#171717"/>
+          </linearGradient>
+        </defs>
+        <rect width="600" height="320" fill="url(#g)"/>
+        <rect x="24" y="24" width="552" height="272" rx="14" fill="none" stroke="#ffffff" stroke-opacity="0.1"/>
+        <text x="44" y="72" fill="#e091b0" font-family="Arial, sans-serif" font-size="18" font-weight="bold">${safeTag}</text>
+        <text x="44" y="168" fill="#ebebeb" font-family="Arial, sans-serif" font-size="34" font-weight="bold">${safeTitle}</text>
+        <text x="44" y="268" fill="#9b9b9b" font-family="Arial, sans-serif" font-size="15">Watching List Radar</text>
+      </svg>`;
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
     const FALLBACK_ITEMS = [
       {
         id: "fb-1",
@@ -485,8 +490,8 @@
         date: "2009-11-13",
         rating: 7.9,
         genres: [16, 35, 14],
-        poster: "https://image.tmdb.org/t/p/w780/nJBWqoOejWlGYUpMjZaWiNNQaCz.jpg",
-        overview: "ثعلب ذكي يعود لعاداته القديمة في سرقة مزارع ثلاثة مزارعين جشعين، مما يورط عائلته ومجتمع الحيوانات في مغامرة ذكية وممتعة."
+        poster: makePosterDataUri("Fantastic Mr. Fox", "Animation • Fantasy"),
+        overview: "ثعلب ذكي يعود لعاداته القديمة في سرقة مزارع ثلاثة مزارعين جشعين في مغامرة مليئة بالذكاء والطرافة."
       },
       {
         id: "fb-2",
@@ -495,8 +500,8 @@
         date: "1989-06-02",
         rating: 8.3,
         genres: [18],
-        poster: "https://image.tmdb.org/t/p/w780/hmGAFUEoiXcTIjCFBIGzOcpy0Qu.jpg",
-        overview: "أستاذ أدب إنجليزي ملهم يغيّر نظرة طلابه للحياة والشعر والتفكير المستقل داخل مدرسة داخلية صارمة."
+        poster: makePosterDataUri("Dead Poets Society", "Drama"),
+        overview: "أستاذ أدب ملهم يغيّر نظرة طلابه للحياة والشعر والجرأة الفكرية داخل مدرسة داخلية تقليدية."
       },
       {
         id: "fb-3",
@@ -505,8 +510,8 @@
         date: "2000-10-05",
         rating: 7.9,
         genres: [35, 18],
-        poster: "https://image.tmdb.org/t/p/w780/42f8kC0w6gW5cI68vB7u7B5X6tJ.jpg",
-        overview: "علاقة دافئة وسريعة الإيقاع بين أم شابة وابنتها الطموحة في بلدة ستارز هولو الصغيرة."
+        poster: makePosterDataUri("Gilmore Girls", "Series • Drama"),
+        overview: "حوارات سريعة ويوميات دافئة تجمع بين أم شابة وابنتها الطموحة في بلدة ستارز هولو."
       },
       {
         id: "fb-4",
@@ -515,8 +520,8 @@
         date: "2024-02-27",
         rating: 8.2,
         genres: [878, 12, 18],
-        poster: "https://image.tmdb.org/t/p/w780/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg",
-        overview: "يتحد بول أتريدس مع تشاني والفريمن في رحلة انتقام مصيرية ضد المتآمرين الذين دمروا عائلته."
+        poster: makePosterDataUri("Dune: Part Two", "Sci-Fi • 2024"),
+        overview: "رحلة صعود ومواجهة مصيرية في صحراء أراكيس ضمن ملحمة خيال علمي بصرية ضخمة."
       },
       {
         id: "fb-5",
@@ -525,38 +530,18 @@
         date: "2014-02-26",
         rating: 8.1,
         genres: [35, 18, 80],
-        poster: "https://image.tmdb.org/t/p/w780/nX5XotM9yprCKarRH4fzOq1VM1J.jpg",
-        overview: "مغامرات مدير فندق أوروبي شهير وصبي الردهة المخلص له وسط سرقة لوحة فنية ثمينة وتغيرات تاريخية."
+        poster: makePosterDataUri("Grand Budapest Hotel", "Comedy • Drama"),
+        overview: "حكاية مدير فندق شهير ومساعده المخلص وسط سرقة لوحة ثمينة وتغيرات تاريخية متلاحقة."
       },
       {
         id: "fb-6",
-        media_type: "movie",
-        title: "Interstellar",
-        date: "2014-11-05",
-        rating: 8.4,
-        genres: [878, 18, 12],
-        poster: "https://image.tmdb.org/t/p/w780/rAiYTfKGqDCRIIqo664sY9XZIvQ.jpg",
-        overview: "فريق من المستكشفين يسافر عبر ثقب دودي في الفضاء لضمان بقاء البشرية."
-      },
-      {
-        id: "fb-7",
-        media_type: "movie",
-        title: "Anatomy of a Fall",
-        date: "2023-08-23",
-        rating: 7.7,
-        genres: [53, 9648, 80, 18],
-        poster: "https://image.tmdb.org/t/p/w780/fGe1ej335XbqN1j9hgDpofpbhhM.jpg",
-        overview: "تُشتبه كاتبة في وفاة زوجها الغامضة في جبال الألب الفرنسية، وتتحول المحاكمة إلى تشريح نفسي عميق لحياتهما."
-      },
-      {
-        id: "fb-8",
         media_type: "tv",
         title: "Severance",
         date: "2022-02-18",
         rating: 8.4,
         genres: [878, 9648, 18],
-        poster: "https://image.tmdb.org/t/p/w780/lFf6LLrQjYldcZItzOkGmMMigP7.jpg",
-        overview: "موظفون يخضعون لعملية تفصل ذكريات العمل عن الحياة الشخصية تماماً، ليكتشفوا أسراراً مقلقة."
+        poster: makePosterDataUri("Severance", "Series • Mystery"),
+        overview: "تجربة تفصل ذاكرة العمل عن الحياة الشخصية تماماً، لتبدأ خيوط الغموض في التكاثر داخل الشركة."
       }
     ];
 
@@ -570,11 +555,14 @@
     }
 
     function getApiKey() {
-      return (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+      const saved = (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+      return saved || (BUILTIN_TMDB_API_KEY || "").trim();
     }
 
     function saveListToStorage() {
-      localStorage.setItem(STORAGE_KEY_LIST, JSON.stringify(savedList));
+      try {
+        localStorage.setItem(STORAGE_KEY_LIST, JSON.stringify(savedList));
+      } catch {}
       document.getElementById("savedCount").textContent = savedList.length;
     }
 
@@ -591,18 +579,22 @@
     }
 
     function normalizeTmdbItem(raw, mediaType) {
+      const title = raw.title || raw.name || "Untitled";
+      const genreName = raw.genre_ids && raw.genre_ids.length ? (GENRE_MAP[raw.genre_ids[0]] || "Cinema") : "Cinema";
+      const poster = raw.backdrop_path
+        ? `https://image.tmdb.org/t/p/w780${raw.backdrop_path}`
+        : raw.poster_path
+        ? `https://image.tmdb.org/t/p/w500${raw.poster_path}`
+        : makePosterDataUri(title, genreName);
+
       return {
         id: `${mediaType}-${raw.id}`,
         media_type: mediaType,
-        title: raw.title || raw.name || "Untitled",
+        title,
         date: raw.release_date || raw.first_air_date || "",
         rating: Number(raw.vote_average || 0),
         genres: raw.genre_ids || [],
-        poster: raw.backdrop_path
-          ? `https://image.tmdb.org/t/p/w780${raw.backdrop_path}`
-          : raw.poster_path
-          ? `https://image.tmdb.org/t/p/w500${raw.poster_path}`
-          : "",
+        poster,
         overview: raw.overview || "لا يتوفر وصف عربي حالياً لهذا العمل."
       };
     }
@@ -624,7 +616,7 @@
           if (era === "recent") filtered = filtered.filter(x => (x.date || "") >= "2020-01-01");
           if (era === "classic") filtered = filtered.filter(x => (x.date || "") < "2015-01-01");
         }
-        document.getElementById("statusNote").textContent = "وضع المعاينة المدمج — أضف مفتاح TMDB المجاني للتحديث التلقائي المباشر";
+        document.getElementById("statusNote").textContent = "يعمل حالياً بوضع الاقتراحات المدمجة — أضف مفتاح TMDB من زر ⚙️ API للأحدث تلقائياً";
         return filtered.length ? filtered : FALLBACK_ITEMS.filter(x => x.media_type === mediaType);
       }
 
@@ -655,7 +647,6 @@
       const data = await res.json();
       let items = (data.results || []).map(r => normalizeTmdbItem(r, mediaType));
 
-      // Fill missing Arabic overviews with English fallback if needed
       if (items.some(i => i.overview === "لا يتوفر وصف عربي حالياً لهذا العمل.")) {
         const enRes = await fetch(url.replace("language=ar-SA", "language=en-US"));
         if (enRes.ok) {
@@ -719,22 +710,18 @@
         const firstGenre = item.genres && item.genres.length ? (GENRE_MAP[item.genres[0]] || "Drama") : "Movie";
         const typeLabel = item.media_type === "tv" ? "Series" : "Movie";
         const trailerUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + " official trailer")}`;
+        const fallbackImg = makePosterDataUri(item.title, firstGenre);
 
         return `
           <article class="movie-card">
-            ${item.poster ? `
-              <div class="poster-wrap">
-                <img src="${item.poster}" alt="${item.title}" loading="lazy" />
-                <span class="rating-chip">★ ${item.rating ? item.rating.toFixed(1) : "N/A"}</span>
-                <span class="type-chip">${typeLabel}</span>
-              </div>
-            ` : ""}
+            <div class="poster-wrap">
+              <img src="${item.poster || fallbackImg}" alt="${item.title}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg}';" />
+              <span class="rating-chip">★ ${item.rating ? item.rating.toFixed(1) : "N/A"}</span>
+              <span class="type-chip">${typeLabel}</span>
+            </div>
 
             <div class="card-body">
-              <div class="card-title-row">
-                <div class="movie-title">${item.title}</div>
-              </div>
-
+              <div class="movie-title">${item.title}</div>
               <div class="stars-row">${renderStars(item.rating)}</div>
 
               <div class="meta-tags">
@@ -778,12 +765,11 @@
         renderCards();
       } catch (err) {
         currentItems = FALLBACK_ITEMS;
-        document.getElementById("statusNote").textContent = "تعذر الاتصال بـ TMDB — تأكد من صحة مفتاح API";
+        document.getElementById("statusNote").textContent = "تعذر الاتصال بـ TMDB — يعمل الآن بالوضع المدمج";
         renderCards();
       }
     }
 
-    // Tab switching
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -793,13 +779,12 @@
         document.getElementById("discoverExtraRow").style.display = currentTab === "discover" ? "flex" : "none";
         document.getElementById("pickRandomBtn").style.display = currentTab === "discover" ? "block" : "none";
         document.getElementById("savedFilterRow").style.display = currentTab === "saved" ? "flex" : "none";
-        document.getElementById("mediaTypeSelect").parentElement.style.display = currentTab === "saved" ? "none" : "flex";
+        document.getElementById("typeGenreRow").style.display = currentTab === "saved" ? "none" : "flex";
 
         loadTabContent(false);
       });
     });
 
-    // Control listeners
     ["mediaTypeSelect", "genreSelect", "minRatingSelect", "eraSelect"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => loadTabContent(false));
     });
@@ -807,12 +792,10 @@
     document.getElementById("savedStatusFilter").addEventListener("change", renderCards);
     document.getElementById("pickRandomBtn").addEventListener("click", () => loadTabContent(true));
 
-    // API key toggle & save
     const apiPanel = document.getElementById("apiPanel");
     const keyInput = document.getElementById("tmdbKeyInput");
     if (getApiKey()) {
       keyInput.value = getApiKey();
-      apiPanel.classList.add("hidden");
     }
 
     document.getElementById("toggleApiBtn").addEventListener("click", () => {
